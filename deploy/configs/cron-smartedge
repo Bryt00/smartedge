@@ -1,0 +1,9 @@
+# SmartEdge Tech Academy — Scheduled Jobs & Automated Nightly Backups
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/sbin:/bin:/usr/sbin:/usr/bin
+
+# Run Laravel Scheduler every minute
+* * * * * www-data php __APP_DIR__/artisan schedule:run >> /dev/null 2>&1
+
+# Run PostgreSQL + Private Storage Backup daily at 02:15 UTC
+15 2 * * * root __PROJECT_ROOT__/deploy/backup-db.sh >> __APP_DIR__/storage/logs/backup.log 2>&1

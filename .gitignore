@@ -1,0 +1,66 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+!.env.staging.example
+!.env.docker.example
+laravel/.env
+laravel/.env.*
+!laravel/.env.example
+!laravel/.env.staging.example
+!laravel/.env.docker.example
+
+# Composer / Package Managers
+laravel/vendor/
+laravel/node_modules/
+laravel/auth.json
+laravel/composer.phar
+
+# Build Artifacts
+laravel/public/build/
+laravel/public/hot
+laravel/public/storage
+laravel/public/fonts-manifest.dev.json
+
+# Runtime Logs, Cache & Sessions
+laravel/storage/*.key
+laravel/storage/logs/*
+!laravel/storage/logs/.gitignore
+laravel/storage/framework/cache/data/*
+!laravel/storage/framework/cache/data/.gitignore
+laravel/storage/framework/sessions/*
+!laravel/storage/framework/sessions/.gitignore
+laravel/storage/framework/views/*
+!laravel/storage/framework/views/.gitignore
+laravel/storage/inertia-devtools/*
+laravel/bootstrap/cache/*.php
+!laravel/bootstrap/cache/.gitignore
+
+# Uploaded / Generated Storage (keep directory placeholders)
+laravel/storage/app/private/*
+!laravel/storage/app/private/.gitignore
+laravel/storage/app/public/*
+!laravel/storage/app/public/.gitignore
+
+# Database Dumps, Backups & Archived Legacy Code
+backups/
+archive/
+*.sql
+*.sql.gz
+*.dump
+*.bak
+*.backup
+*.tar.gz
+
+# Test & Tooling Caches
+.phpunit.result.cache
+.phpunit.cache/
+laravel/.phpunit.cache/
+laravel/.phpactor.json
+
+# IDE & OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

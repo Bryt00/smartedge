@@ -1,0 +1,99 @@
+{
+  "name": "SmartEdge Tech Academy",
+  "short_name": "SmartEdge",
+  "description": "SmartEdge Tech Academy: Accelerated hands-on short courses, physical workstation labs, and employer-verifiable digital credentials in Paynesville, Liberia.",
+  "id": "/",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#061c39",
+  "theme_color": "#061c39",
+  "lang": "en",
+  "categories": [
+    "education",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "/assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Apply for a Course",
+      "short_name": "Apply",
+      "description": "Submit your online admissions application in 5 minutes",
+      "url": "/apply",
+      "icons": [
+        {
+          "src": "/assets/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Hands-On Short Courses",
+      "short_name": "Courses",
+      "description": "Explore practical short course tracks and weekly syllabi",
+      "url": "/programs",
+      "icons": [
+        {
+          "src": "/assets/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Track Admissions Status",
+      "short_name": "Admissions",
+      "description": "Check application review and retrieve official admission letter",
+      "url": "/admissions/status",
+      "icons": [
+        {
+          "src": "/assets/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Verify Credential",
+      "short_name": "Verify",
+      "description": "Instant cryptographic verification of graduate certificates",
+      "url": "/verify",
+      "icons": [
+        {
+          "src": "/assets/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Institutional Policies",
+      "short_name": "Policies",
+      "description": "Academic standards, lab rules and governance",
+      "url": "/policies",
+      "icons": [
+        {
+          "src": "/assets/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    }
+  ]
+}

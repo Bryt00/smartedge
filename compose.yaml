@@ -1,0 +1,156 @@
+x-app-env: &app-env
+  APP_NAME: ${APP_NAME:-SmartEdge Tech Academy}
+  APP_ENV: ${APP_ENV:-staging}
+  APP_DEBUG: ${APP_DEBUG:-false}
+  APP_KEY: ${APP_KEY:-}
+  APP_URL: ${APP_URL:-http://localhost:8080}
+  APP_TIMEZONE: UTC
+  LOG_CHANNEL: stderr
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  SMARTEDGE_DEMO_ACCOUNTS_ENABLED: ${SMARTEDGE_DEMO_ACCOUNTS_ENABLED:-true}
+  SMARTEDGE_FORCE_HTTPS: ${SMARTEDGE_FORCE_HTTPS:-false}
+  TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,::1}
+  ADMIN_BOOTSTRAP_EMAIL: ${ADMIN_BOOTSTRAP_EMAIL:-admin@smartedgetech-academy.net}
+  ADMIN_BOOTSTRAP_PASSWORD: ${ADMIN_BOOTSTRAP_PASSWORD:-}
+  DB_CONNECTION: pgsql
+  DB_URL: ${DB_URL:-}
+  DATABASE_URL: ${DATABASE_URL:-}
+  DB_HOST: ${DB_HOST:-postgres}
+  DB_PORT: ${DB_PORT:-5432}
+  DB_DATABASE: ${DB_DATABASE:-smartedge_db}
+  DB_USERNAME: ${DB_USERNAME:-smartedge_user}
+  DB_PASSWORD: ${DB_PASSWORD:-smartedge_secret}
+  DB_SSLMODE: ${DB_SSLMODE:-prefer}
+  SESSION_DRIVER: database
+  SESSION_LIFETIME: 360
+  SESSION_SECURE_COOKIE: ${SESSION_SECURE_COOKIE:-false}
+  CACHE_STORE: database
+  QUEUE_CONNECTION: database
+  FILESYSTEM_DISK: local
+  MAIL_MAILER: ${MAIL_MAILER:-log}
+  MAIL_SCHEME: ${MAIL_SCHEME:-smtps}
+  MAIL_HOST: ${MAIL_HOST:-smtp.titan.email}
+  MAIL_PORT: ${MAIL_PORT:-465}
+  MAIL_USERNAME: ${MAIL_USERNAME:-admin@smartedgetech-academy.net}
+  MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+  MAIL_FROM_ADDRESS: ${MAIL_FROM_ADDRESS:-admin@smartedgetech-academy.net}
+  MAIL_FROM_NAME: ${APP_NAME:-SmartEdge Tech Academy}
+  MOMO_MOCK_MODE: ${MOMO_MOCK_MODE:-true}
+  SMS_GATEWAY: ${SMS_GATEWAY:-log}
+  AI_PROVIDER: ${AI_PROVIDER:-gemini}
+  GEMINI_AI_ENABLED: ${GEMINI_AI_ENABLED:-true}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+  GEMINI_FALLBACK_MODEL: ${GEMINI_FALLBACK_MODEL:-gemini-3.5-flash}
+  AI_QUIZ_DRAFT_MODE: ${AI_QUIZ_DRAFT_MODE:-true}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-smartedge_db}
+      POSTGRES_USER: ${DB_USERNAME:-smartedge_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-smartedge_secret}
+    ports:
+      - "${DB_PORT_HOST:-5434}:5432"
+    volumes:
+      - smartedge_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-smartedge_user} -d ${DB_DATABASE:-smartedge_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - smartedge_net
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    image: smartedge-app:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+      CONTAINER_ROLE: app
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      AUTO_SEED: ${AUTO_SEED:-true}
+      FORCE_SEED: ${FORCE_SEED:-false}
+      SEED_MODE: ${SEED_MODE:-auto}
+    volumes:
+      - smartedge_storage:/var/www/html/storage
+    healthcheck:
+      test: ["CMD-SHELL", "pidof php-fpm >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - smartedge_net
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/nginx/Dockerfile
+      additional_contexts:
+        app_image: service:app
+    image: smartedge-web:latest
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8080}:80"
+    volumes:
+      - smartedge_storage:/var/www/html/storage:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/api/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    networks:
+      - smartedge_net
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    image: smartedge-app:latest
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+      CONTAINER_ROLE: worker
+    volumes:
+      - smartedge_storage:/var/www/html/storage
+    networks:
+      - smartedge_net
+
+  scheduler:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    image: smartedge-app:latest
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      <<: *app-env
+      CONTAINER_ROLE: scheduler
+    volumes:
+      - smartedge_storage:/var/www/html/storage
+    networks:
+      - smartedge_net
+
+volumes:
+  smartedge_pgdata:
+  smartedge_storage:
+
+networks:
+  smartedge_net:
+    driver: bridge
