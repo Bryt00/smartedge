@@ -37,7 +37,7 @@ function submitForgotPassword() {
             Forgot Your Password?
           </h1>
           <p style="color:var(--muted); font-size:0.92rem; line-height:1.6; margin-bottom:1.25rem;">
-            Enter your institutional SmartEdge email address below. We will send you a time-bound, cryptographically signed link to reset your password.
+            Enter your SmartEdge login email, registered personal email, or Student Index Number below. We will send a signed 60-minute recovery link to your registered personal/recovery email on file.
           </p>
 
           <div v-if="props.resetStatus || form.recentlySuccessful" class="notice notice-success" style="margin-bottom:1rem">
@@ -52,14 +52,14 @@ function submitForgotPassword() {
 
           <div class="form-grid">
             <label class="full">
-              Institutional Email Address *
+              Login Email, Personal Recovery Email, or Student Index Number *
               <input
                 v-model="form.email"
                 class="input"
-                type="email"
-                placeholder="name@smartedgetech-academy.net"
+                type="text"
+                placeholder="e.g. name@smartedgetech-academy.net, personal@gmail.com, or SEA-26-SWE-0096"
                 required
-                autocomplete="email"
+                autocomplete="username"
               >
             </label>
           </div>

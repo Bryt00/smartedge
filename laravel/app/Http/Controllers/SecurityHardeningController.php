@@ -6,6 +6,7 @@ namespace App\Http\Controllers;
 
 use App\Mail\PasswordResetMail;
 use App\Models\AuditLog;
+use App\Models\StudentProfile;
 use App\Models\User;
 use App\Services\Security\TotpAuthenticatorService;
 use Illuminate\Http\RedirectResponse;
@@ -31,21 +32,42 @@ class SecurityHardeningController extends Controller
     {
         return Inertia::render('Auth/ForgotPassword', [
             'pageId' => 'forgot-password',
+            'resetStatus' => $request?->session()->get('reset_status'),
             'title' => 'Reset Password | SmartEdge Tech Academy',
         ]);
     }
 
     /**
      * Issue a signed password reset token & dispatch email link (/forgot-password).
+     * Resolves user by institutional email, personal_email, or student index number,
+     * and prioritizes delivery to personal_email when present so unprovisioned domain
+     * login identifiers still receive recovery links reliably.
      */
     public function sendResetLink(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'email' => ['required', 'email', 'max:180'],
+            'email' => ['required', 'string', 'max:180'],
         ]);
 
-        $email = strtolower(trim((string) $validated['email']));
-        $user = User::query()->where('email', $email)->first();
+        $identifier = trim((string) $validated['email']);
+        $lowerIdentifier = strtolower($identifier);
+
+        $user = User::query()->whereRaw('LOWER(email) = ?', [$lowerIdentifier])->first();
+
+        if (! $user && filter_var($lowerIdentifier, FILTER_VALIDATE_EMAIL)) {
+            $user = User::query()
+                ->whereRaw('LOWER(personal_email) = ?', [$lowerIdentifier])
+                ->orderByRaw("CASE WHEN status = 'active' THEN 0 ELSE 1 END")
+                ->first();
+        }
+
+        if (! $user && ! str_contains($identifier, '@')) {
+            $studentProfile = StudentProfile::query()
+                ->with('user')
+                ->whereRaw('UPPER(student_number) = ?', [strtoupper($identifier)])
+                ->first();
+            $user = $studentProfile?->user;
+        }
 
         if ($user && $user->status === 'active') {
             $rawToken = Str::random(64);
@@ -67,8 +89,13 @@ class SecurityHardeningController extends Controller
                 'email' => $user->email,
             ]);
 
+            $personalEmail = strtolower(trim((string) ($user->personal_email ?? '')));
+            $deliveryEmail = ($personalEmail !== '' && filter_var($personalEmail, FILTER_VALIDATE_EMAIL))
+                ? $personalEmail
+                : $user->email;
+
             try {
-                Mail::to($user->email, $user->full_name)
+                Mail::to($deliveryEmail, $user->full_name)
                     ->send(new PasswordResetMail($user, $resetUrl, 60));
             } catch (\Throwable $e) {
                 report($e);
@@ -77,17 +104,20 @@ class SecurityHardeningController extends Controller
             AuditLog::record(
                 'password_reset_requested',
                 'user',
-                (string) $user->uuid,
-                ['email' => $user->email],
+                (string) ($user->uuid ?: $user->id),
+                [
+                    'account_email' => $user->email,
+                    'delivery_email' => $deliveryEmail,
+                ],
                 $user->id,
                 $request
             );
         }
 
-        // Always return generic confirmation to prevent email enumeration
+        // Always return generic confirmation to prevent account enumeration
         return back()->with(
             'reset_status',
-            'If an active SmartEdge account matches that email address, a signed password reset link (valid for 60 minutes) has been dispatched.'
+            'If an active SmartEdge account matches that identifier, a signed password reset link (valid for 60 minutes) has been sent to the registered recovery/personal email on file.'
         );
     }
 
@@ -116,20 +146,25 @@ class SecurityHardeningController extends Controller
         ]);
 
         $email = strtolower(trim((string) $validated['email']));
-        $user = User::query()->where('email', $email)->first();
-
-        if (! $user) {
-            return back()->withErrors(['email' => 'Invalid or expired password reset token.'])->withInput($request->only('email'));
-        }
-
         $tokenHash = hash('sha256', (string) $validated['token']);
+
+        // Match the token record first and confirm the submitted email matches either the user's institutional email or personal_email
         $record = DB::table('password_reset_tokens')
-            ->where('user_id', $user->id)
             ->where('token_hash', $tokenHash)
             ->whereNull('used_at')
             ->first();
 
-        if (! $record || now()->greaterThan($record->expires_at)) {
+        $user = $record
+            ? User::query()
+                ->where('id', $record->user_id)
+                ->where(static function ($q) use ($email): void {
+                    $q->whereRaw('LOWER(email) = ?', [$email])
+                        ->orWhereRaw('LOWER(personal_email) = ?', [$email]);
+                })
+                ->first()
+            : null;
+
+        if (! $user || ! $record || now()->greaterThan($record->expires_at)) {
             return back()->withErrors(['email' => 'This password reset link is invalid or has expired. Please request a new link.'])->withInput($request->only('email'));
         }
 

@@ -535,7 +535,7 @@ class StaffWorkspaceController extends Controller
             'first_name' => ['required', 'string', 'max:80'],
             'last_name' => ['required', 'string', 'max:80'],
             'custom_email' => ['nullable', 'email', 'max:180', 'unique:users,email'],
-            'personal_email' => ['nullable', 'email', 'max:180'],
+            'personal_email' => ['required', 'email', 'max:180'],
             'position' => ['required', 'string', 'max:120'],
             'role_slug' => ['required', 'string', 'in:instructor,admissions_leadership,finance,department_lead,department_officer,academy_director,super_admin'],
             'department_slug' => ['nullable', 'string', 'max:100'],
@@ -582,12 +582,26 @@ class StaffWorkspaceController extends Controller
             return back()->with('error', 'Use Account Security (/change-password) to update your own password.');
         }
 
+        $validated = $request->validate([
+            'personal_email' => ['nullable', 'email', 'max:180'],
+        ]);
+
         $tempPassword = 'SE@' . Str::random(5) . '!' . random_int(10, 99);
 
-        $user->update([
+        $updatePayload = [
             'password_hash' => Hash::make($tempPassword),
             'force_password_change' => true,
-        ]);
+        ];
+
+        if (! empty($validated['personal_email'])) {
+            $cleanPersonal = strtolower(trim((string) $validated['personal_email']));
+            $updatePayload['personal_email'] = $cleanPersonal;
+            StaffProfile::query()
+                ->whereRaw('LOWER(email) = ?', [strtolower($user->email)])
+                ->update(['personal_email' => $cleanPersonal]);
+        }
+
+        $user->update($updatePayload);
 
         $deliveryTarget = $user->personal_email ?: $user->email;
         if ($deliveryTarget && filter_var($deliveryTarget, FILTER_VALIDATE_EMAIL)) {

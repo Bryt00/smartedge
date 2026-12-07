@@ -55,7 +55,7 @@ function submitReset() {
 
           <div class="form-grid">
             <label class="full">
-              Institutional Email Address *
+              Account Email Address *
               <input
                 v-model="form.email"
                 class="input"

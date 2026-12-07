@@ -248,10 +248,12 @@ function submitAssign() {
 
 // Re-issue temporary password & account status modals
 const tempResetTarget = ref<UserDirectoryItem | null>(null);
+const tempResetPersonalEmail = ref('');
 const resetBusy = ref(false);
 
 function confirmIssueTempPassword(u: UserDirectoryItem) {
   tempResetTarget.value = u;
+  tempResetPersonalEmail.value = u.personal_email || '';
 }
 
 function executeIssueTempPassword() {
@@ -259,7 +261,9 @@ function executeIssueTempPassword() {
   resetBusy.value = true;
   router.post(
     `/workspace/users/${tempResetTarget.value.id}/reset-temp-password`,
-    {},
+    {
+      personal_email: tempResetPersonalEmail.value.trim() || null,
+    },
     {
       preserveScroll: true,
       onFinish: () => {
@@ -664,13 +668,17 @@ function executeToggleUserStatus() {
           </label>
 
           <label>
-            Personal Email (Sends Credentials)
+            Personal / Recovery Email *
             <input
               v-model="staffForm.personal_email"
               type="email"
               class="input"
               placeholder="e.g. grace.weah@gmail.com"
+              required
             />
+            <small style="display:block; color:#64748b; font-size:0.73rem; margin-top:3px;">
+              Receives welcome login credentials and self-service password reset links.
+            </small>
           </label>
 
           <label>
@@ -740,6 +748,16 @@ function executeToggleUserStatus() {
           Generate a new temporary one-time password for <strong>{{ tempResetTarget.full_name }}</strong>
           (<code>{{ tempResetTarget.email }}</code>)? Their existing password will be replaced and they will be required to change it on their next login.
         </p>
+        <label style="font-size:0.82rem; font-weight:700; color:var(--navy);">
+          Personal / Recovery Email for Delivery (Optional update)
+          <input
+            v-model="tempResetPersonalEmail"
+            type="email"
+            class="input"
+            placeholder="e.g. staff.member@gmail.com"
+            style="margin-top:4px; width:100%;"
+          >
+        </label>
         <div style="display:flex; justify-content:flex-end; gap:8px;">
           <button type="button" class="btn btn-secondary" @click="tempResetTarget = null">Cancel</button>
           <button type="button" class="btn btn-primary" :disabled="resetBusy" @click="executeIssueTempPassword">
