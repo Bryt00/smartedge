@@ -19,6 +19,7 @@ docker compose logs -f app
 ```
 
 - **App URL**: `http://localhost:8080` locally (or `https://portal.smartedgetech-academy.net` in production, `GET /api/health`)
+- **Shared VPS**: set a unique `COMPOSE_PROJECT_NAME`, `APP_PORT`, and `DB_PORT_HOST` per stack in `.env`. The app and PostgreSQL ports are published on `127.0.0.1` only; put host Nginx/Apache in front of `127.0.0.1:${APP_PORT}` for public HTTPS.
 - **PostgreSQL Database & Port**: `smartedge_db` on host port `5434` (supports optional `DB_URL` / `DATABASE_URL`)
 - **Seeding Modes**:
   - `APP_ENV=staging` (default) $\rightarrow$ `StagingDemoSeeder` (roles, permissions, 22 departments, 9 programs, 20+ courses, cohorts, LMS quizzes, and QA accounts).
