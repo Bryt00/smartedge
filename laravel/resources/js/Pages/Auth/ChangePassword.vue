@@ -105,7 +105,12 @@ function submitChange() {
           </span>
         </div>
         <p class="activation-text">
-          Welcome to SmartEdge Tech Academy! Enter the temporary password generated in your admission email below, then create your own confidential permanent password. Your Student Portal, LMS courses, and lab workstation access will unlock immediately once saved.
+          <template v-if="isStudent">
+            Welcome to SmartEdge Tech Academy! Enter the temporary password generated in your admission email below, then create your own confidential permanent password. Your Student Portal, LMS courses, and lab workstation access will unlock immediately once saved.
+          </template>
+          <template v-else>
+            Welcome to SmartEdge Tech Academy! Enter the temporary password issued during your staff account setup below, then set your own confidential permanent password. Your institutional workspace and staff tools will unlock immediately once saved.
+          </template>
         </p>
       </div>
     </div>
@@ -151,7 +156,7 @@ function submitChange() {
                 v-model="form.currentPassword"
                 :type="showCurrent ? 'text' : 'password'"
                 class="text-input-styled"
-                :placeholder="props.userSession?.force_password_change ? 'Paste the temporary password from your admission email' : 'Enter current password'"
+                :placeholder="props.userSession?.force_password_change ? (isStudent ? 'Paste the temporary password from your admission email' : 'Paste your temporary onboarding password') : 'Enter current password'"
                 required
                 autocomplete="current-password"
               >

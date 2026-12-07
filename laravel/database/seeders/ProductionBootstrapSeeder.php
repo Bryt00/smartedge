@@ -115,7 +115,7 @@ class ProductionBootstrapSeeder extends Seeder
                 'email' => $adminEmail,
                 'password_hash' => Hash::make($configuredPassword),
                 'status' => 'active',
-                'force_password_change' => true,
+                'force_password_change' => false,
             ]);
 
             $superRole = Role::query()->where('slug', 'super_admin')->first();
@@ -142,8 +142,8 @@ class ProductionBootstrapSeeder extends Seeder
             if ($this->command && $generatedPassword !== null) {
                 $this->command->warn("==================================================================");
                 $this->command->info(" INITIAL SUPER ADMIN CREATED: {$adminEmail}");
-                $this->command->warn(" ONE-TIME BOOTSTRAP PASSWORD: {$generatedPassword}");
-                $this->command->info(" (Password change will be enforced immediately upon first sign-in)");
+                $this->command->warn(" INITIAL BOOTSTRAP PASSWORD: {$generatedPassword}");
+                $this->command->info(" (Store this credential safely or change it anytime in Account Security)");
                 $this->command->warn("==================================================================");
             }
         }

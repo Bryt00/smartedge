@@ -112,6 +112,7 @@ services:
       retries: 6
     networks:
       - smartedge_net
+      - congo_township_backend_default
 
   worker:
     build:
@@ -154,3 +155,5 @@ volumes:
 networks:
   smartedge_net:
     driver: bridge
+  congo_township_backend_default:
+    external: true
