@@ -405,7 +405,22 @@ class PortalDashboardController extends Controller
         /** @var User $user */
         $user = $request->user();
         $payload = $this->buildOperationalPayload($user);
-        $users = User::query()->with('roles')->orderBy('full_name')->get();
+        $users = User::query()
+            ->with('roles')
+            ->orderBy('full_name')
+            ->get()
+            ->map(static fn (User $u): array => [
+                'id' => $u->id,
+                'full_name' => $u->full_name,
+                'email' => $u->email,
+                'personal_email' => $u->personal_email,
+                'role' => $u->primaryRoleSlug(),
+                'status' => $u->status,
+                'mfa_enabled' => (bool) $u->mfa_enabled,
+                'force_password_change' => (bool) $u->force_password_change,
+                'created_at' => $u->created_at?->format('Y-m-d') ?? '',
+            ])
+            ->all();
 
         $emailService = app(\App\Services\Identity\InstitutionalEmailService::class);
 
@@ -511,20 +526,42 @@ class PortalDashboardController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
-        $payload = $this->buildOperationalPayload($user);
         $requestedSlug = trim((string) $request->query('dept', $user->primaryDepartmentSlug() ?? 'academic-advising'));
+
+        $slugAliases = [
+            'it-helpdesk' => 'helpdesk-technology',
+            'helpdesk-technology' => 'it-helpdesk',
+            'registration-records' => 'registrar-records',
+            'registrar-records' => 'registration-records',
+        ];
 
         if (! $user->can('viewAll', Department::class) && $user->primaryDepartmentSlug()) {
             $requestedSlug = $user->primaryDepartmentSlug();
         }
 
-        $activeDepartment = collect($payload['departments'])->firstWhere('slug', $requestedSlug)
-            ?? collect($payload['departments'])->first();
+        $payload = $this->buildOperationalPayload($user, false, $requestedSlug);
+        $deptCollection = collect($payload['departments']);
+
+        $activeDepartment = $deptCollection->firstWhere('slug', $requestedSlug)
+            ?? (isset($slugAliases[$requestedSlug]) ? $deptCollection->firstWhere('slug', $slugAliases[$requestedSlug]) : null)
+            ?? $deptCollection->first();
+
+        $activeSlug = (string) ($activeDepartment['slug'] ?? $requestedSlug);
+        $role = $user->primaryRoleSlug();
+
+        $canAssignStaff = in_array($role, ['super_admin', 'academy_director'], true)
+            || ($role === 'admissions_leadership' && $activeSlug === 'admissions-enrollment')
+            || ($role === 'department_lead' && $user->primaryDepartmentSlug() === $activeSlug);
 
         $data = array_merge($payload, [
             'pageId' => 'department',
             'activeSidebar' => 'portals',
             'activeDepartment' => $activeDepartment,
+            'allowDecision' => $user->canDecideDepartment($activeSlug),
+            'canAdvance' => $user->canAdvanceDepartment($activeSlug),
+            'canAssignStaff' => $canAssignStaff,
+            'canCreateCase' => $user->can('act', WorkflowCase::class),
+            'canSwitchDepartments' => $user->can('viewAll', Department::class) || count($payload['departments']) > 1,
             'title' => ($activeDepartment['name'] ?? 'Department Portal') . ' | SmartEdge Tech Academy',
             'headerTitle' => $activeDepartment['name'] ?? 'Department Portal',
             'headerSubtitle' => ($activeDepartment['category'] ?? 'Department') . ' department portal',
@@ -1514,7 +1551,7 @@ class PortalDashboardController extends Controller
         }
     }
 
-    private function buildOperationalPayload(User $user, bool $forceAllDepartments = false): array
+    private function buildOperationalPayload(User $user, bool $forceAllDepartments = false, ?string $focusDepartmentSlug = null): array
     {
         $role = $user->primaryRoleSlug();
         $allDepartments = $forceAllDepartments
@@ -1621,6 +1658,22 @@ class PortalDashboardController extends Controller
                 });
             }
 
+            if ($focusDepartmentSlug !== null && $focusDepartmentSlug !== '') {
+                $aliasSlug = match ($focusDepartmentSlug) {
+                    'helpdesk-technology' => 'it-helpdesk',
+                    'it-helpdesk' => 'helpdesk-technology',
+                    'registrar-records' => 'registration-records',
+                    'registration-records' => 'registrar-records',
+                    default => null,
+                };
+                $caseQuery->whereHas('department', static function ($q) use ($focusDepartmentSlug, $aliasSlug): void {
+                    $q->where('slug', $focusDepartmentSlug);
+                    if ($aliasSlug !== null) {
+                        $q->orWhere('slug', $aliasSlug);
+                    }
+                });
+            }
+
             $caseModels = $caseQuery->orderByDesc('updated_at')->take(100)->get();
             $cases = $caseModels->map(static function (WorkflowCase $c): array {
                 $isApp = $c->source_type === 'application' && $c->application !== null;
@@ -1639,6 +1692,7 @@ class PortalDashboardController extends Controller
                     'assigned' => $c->assignedStaff?->full_name ?? ($c->assigned_name ?: 'Unassigned'),
                     'assignedStaffId' => $c->assigned_staff_id,
                     'priority' => $c->priority,
+                    'decisionReason' => $c->decision_reason,
                     'updated' => $c->updated_at?->format('Y-m-d') ?? now()->format('Y-m-d'),
                     'sourceType' => $c->source_type,
                     'isApplication' => $isApp,

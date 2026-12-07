@@ -52,25 +52,6 @@ interface PaginationLink {
   active: boolean;
 }
 
-interface AuditLogItem {
-  id: number;
-  action?: string;
-  action_name?: string;
-  entity_type: string;
-  entity_id?: string;
-  user_name?: string;
-  user_email?: string;
-  ip_address?: string;
-  created_at: string;
-  payload?: Record<string, any>;
-  details_json?: Record<string, any>;
-  user?: {
-    id: number;
-    full_name: string;
-    email: string;
-  };
-}
-
 const props = defineProps<{
   user: {
     id: number;
@@ -109,12 +90,6 @@ const props = defineProps<{
     total_learners: number;
     assigned_sections?: number;
   };
-  auditCount?: number;
-  recentLogs?: AuditLogItem[];
-  isInstructor?: boolean;
-  canDepartment?: boolean;
-  canAdmissions?: boolean;
-  canFinance?: boolean;
   canAudit?: boolean;
   canTimetable?: boolean;
   canCohorts?: boolean;
@@ -151,26 +126,6 @@ function formatTimestamp(value?: string | null): string {
   } catch {
     return value;
   }
-}
-
-function formatLogAction(action?: string): string {
-  if (!action) return 'System Event';
-  return action.replace(/_/g, ' ');
-}
-
-function getLogBadgeType(action?: string): 'approved' | 'denied' | 'pending' | 'new' {
-  if (!action) return 'new';
-  const a = action.toLowerCase();
-  if (a.includes('login') || a.includes('admit') || a.includes('approved') || a.includes('cleared') || a.includes('paid')) {
-    return 'approved';
-  }
-  if (a.includes('deny') || a.includes('reject') || a.includes('fail') || a.includes('lockout') || a.includes('delete')) {
-    return 'denied';
-  }
-  if (a.includes('waitlist') || a.includes('pending') || a.includes('update') || a.includes('password')) {
-    return 'pending';
-  }
-  return 'new';
 }
 
 const stats = computed(() => {
@@ -252,17 +207,6 @@ const stats = computed(() => {
             label: 'Active Academic Courses',
             subtext: `${props.academicMetrics.total_learners} Active Learners`,
             type: 'approved' as const,
-          },
-        ]
-      : []),
-    ...((props.canAudit && (props.auditCount ?? 0) > 0)
-      ? [
-          {
-            icon: 'shield',
-            value: props.auditCount ?? 0,
-            label: 'System Logs Recorded',
-            subtext: 'Immutable Events',
-            type: 'new' as const,
           },
         ]
       : []),
@@ -604,6 +548,14 @@ const paginationLinks = computed<PaginationLink[]>(() => {
 
           <!-- Non-Instructor / Department Staff Modules -->
           <template v-else>
+            <div v-if="props.canAudit" style="display:flex; justify-content:space-between; align-items:center; padding:0.85rem 1rem; background:rgba(16,185,129,0.06); border-radius:12px; border:1px solid rgba(16,185,129,0.18);">
+              <div>
+                <strong>User &amp; Staff Account Provisioning</strong>
+                <div style="font-size:0.82rem; color:var(--muted);">Create new staff/admin accounts with generated one-time login passwords</div>
+              </div>
+              <Link href="/super-admin?action=provision" class="btn btn-primary btn-sm">Launch</Link>
+            </div>
+
             <div v-if="props.canAdmissions" style="display:flex; justify-content:space-between; align-items:center; padding:0.85rem 1rem; background:rgba(13,95,188,0.06); border-radius:12px; border:1px solid rgba(13,95,188,0.15);">
               <div>
                 <strong>Admissions &amp; Enrollment Control</strong>
@@ -655,91 +607,6 @@ const paginationLinks = computed<PaginationLink[]>(() => {
         </div>
       </section>
     </div>
-
-    <!-- Dedicated System Logs & Security Audit Panel (Admin View) -->
-    <section v-if="props.canAudit" class="panel" style="margin-top: 1.5rem;">
-      <div class="panel-head" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
-        <div>
-          <div style="display:flex; align-items:center; gap:8px;">
-            <h3 style="color:var(--navy); font-weight:800; margin:0;">System Logs &amp; Audit Trail</h3>
-            <span style="background:rgba(13,95,188,0.1); color:#0d5fbc; font-size:0.75rem; font-weight:700; padding:2px 8px; border-radius:999px;">
-              {{ props.auditCount || props.recentLogs?.length || 0 }} Events Recorded
-            </span>
-          </div>
-          <p style="color:var(--muted); margin-top:0.3rem;">
-            Real-time immutable audit trail tracking logins, admissions, role modifications, payment receipts, and security operations.
-          </p>
-        </div>
-        <div style="display:flex; gap:8px;">
-          <Link href="/workspace/audit" class="btn btn-primary btn-sm">
-            <Icon name="shield" size="14" style="margin-right:4px;" /> View Full System Logs &rarr;
-          </Link>
-        </div>
-      </div>
-
-      <div class="table-wrap" style="margin-top:0.5rem;">
-        <table class="data-table" style="width:100%; border-collapse:collapse;">
-          <thead>
-            <tr>
-              <th style="width:160px;">Timestamp</th>
-              <th>Action / Event</th>
-              <th>Target Entity</th>
-              <th>Actor / Trigger</th>
-              <th>IP Address</th>
-              <th style="text-align:right;">Details</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="log in (props.recentLogs || [])" :key="log.id">
-              <td style="font-size:0.8rem; color:var(--muted); font-family:monospace; white-space:nowrap;">
-                {{ log.created_at }}
-              </td>
-              <td>
-                <Badge :type="getLogBadgeType(log.action || log.action_name)" style="font-size:0.75rem; font-weight:700;">
-                  {{ formatLogAction(log.action || log.action_name) }}
-                </Badge>
-              </td>
-              <td>
-                <span style="font-weight:600; color:var(--navy); text-transform:capitalize;">
-                  {{ (log.entity_type || 'system').replace(/_/g, ' ') }}
-                </span>
-                <span v-if="log.entity_id" style="display:block; font-family:monospace; font-size:0.75rem; color:var(--muted);">
-                  {{ log.entity_id }}
-                </span>
-              </td>
-              <td>
-                <div style="font-size:0.85rem; font-weight:600; color:var(--navy);">
-                  {{ log.user_name || log.user?.full_name || 'System / Automated' }}
-                </div>
-                <div v-if="log.user_email || log.user?.email" style="font-size:0.75rem; color:var(--muted);">
-                  {{ log.user_email || log.user?.email }}
-                </div>
-              </td>
-              <td>
-                <span style="font-family:monospace; font-size:0.78rem; color:var(--muted);">
-                  {{ log.ip_address || '127.0.0.1' }}
-                </span>
-              </td>
-              <td style="text-align:right;">
-                <code
-                  v-if="log.payload || log.details_json"
-                  style="font-size:0.72rem; background:#f1f5f9; padding:3px 7px; border-radius:6px; color:#334155; display:inline-block; max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"
-                  :title="JSON.stringify(log.payload || log.details_json)"
-                >
-                  {{ JSON.stringify(log.payload || log.details_json) }}
-                </code>
-                <span v-else style="color:var(--muted); font-size:0.78rem;">&mdash;</span>
-              </td>
-            </tr>
-            <tr v-if="!props.recentLogs || props.recentLogs.length === 0">
-              <td colspan="6" style="text-align:center; padding:2rem; color:var(--muted);">
-                No system logs recorded yet.
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
 
     <!-- Read-Only Workflow Case Detail Modal -->
     <Modal

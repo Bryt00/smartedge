@@ -328,7 +328,7 @@ function isItemActive(slugs: string[], urlPath?: string): boolean {
           </div>
           <div class="link-meta">
             <span class="link-title">Super Administrator</span>
-            <small class="link-sub">Root governance &amp; security</small>
+            <small class="link-sub">Staff accounts, roles &amp; security</small>
           </div>
         </Link>
 
@@ -610,11 +610,6 @@ function isItemActive(slugs: string[], urlPath?: string): boolean {
         <Icon name="log-out" size="16" />
         <span>Sign Out</span>
       </button>
-
-      <div class="sidebar-footer-copy">
-        <span>SmartEdge Tech Academy &middot; v2.4</span>
-        <small>Montserrado County &middot; Monrovia Bypass</small>
-      </div>
     </div>
   </aside>
 </template>
@@ -1007,25 +1002,6 @@ function isItemActive(slugs: string[], urlPath?: string): boolean {
   border-color: rgba(239, 68, 68, 0.45);
   color: #fca5a5;
   transform: translateY(-1px);
-}
-
-.sidebar-footer-copy {
-  text-align: center;
-  margin-top: 0.65rem;
-  line-height: 1.25;
-}
-
-.sidebar-footer-copy span {
-  display: block;
-  font-size: 0.68rem;
-  font-weight: 750;
-  color: #64748b;
-}
-
-.sidebar-footer-copy small {
-  display: block;
-  font-size: 0.62rem;
-  color: #475569;
 }
 
 /* Custom smooth dark scrollbar for the sidebar */

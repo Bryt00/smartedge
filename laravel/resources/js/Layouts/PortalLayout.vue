@@ -162,13 +162,6 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Campus Infrastructure Live Pulse Pill (Middle on Desktop) -->
-        <div class="campus-pulse-pill" title="Paynesville Main Campus · Solar Microgrid & Fiber Infrastructure Active">
-          <span class="pulse-indicator-dot" />
-          <span class="pulse-campus-name">Paynesville Campus</span>
-          <span class="pulse-online-tag">Online</span>
-        </div>
-
         <!-- Header Actions: Notification Bell + User Profile Menu -->
         <div class="header-actions">
           <slot name="header-actions" />
@@ -476,50 +469,6 @@ onUnmounted(() => {
   text-overflow: ellipsis;
 }
 
-/* Campus Live Infrastructure Pulse Pill */
-.campus-pulse-pill {
-  display: flex;
-  align-items: center;
-  gap: 0.55rem;
-  padding: 0.4rem 0.85rem;
-  border-radius: 999px;
-  background: #f0fdf4;
-  border: 1px solid #bbf7d0;
-  flex-shrink: 0;
-  transition: all 0.15s ease;
-}
-
-.pulse-indicator-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #16a34a;
-  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.2);
-  animation: pulsePulse 2s infinite;
-}
-
-@keyframes pulsePulse {
-  0% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.4); }
-  70% { box-shadow: 0 0 0 6px rgba(22, 163, 74, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
-}
-
-.pulse-campus-name {
-  font-size: 0.78rem;
-  font-weight: 750;
-  color: #166534;
-}
-
-.pulse-online-tag {
-  font-size: 0.7rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  color: #15803d;
-  background: rgba(22, 163, 74, 0.14);
-  padding: 0.1rem 0.4rem;
-  border-radius: 4px;
-}
-
 .header-actions {
   display: flex;
   align-items: center;
@@ -787,12 +736,6 @@ onUnmounted(() => {
     -webkit-backdrop-filter: blur(4px);
     z-index: 95;
     animation: fadeIn 0.2s ease;
-  }
-}
-
-@media screen and (max-width: 960px) {
-  .campus-pulse-pill {
-    display: none;
   }
 }
 

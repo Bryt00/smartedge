@@ -339,11 +339,8 @@ function promoteWaitlisted(appId: number) {
           style="background:#f8fafc; border:1px solid var(--line); border-radius:12px; padding:1.1rem; display:flex; flex-direction:column; justify-content:space-between;"
         >
           <div>
-            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:0.5rem;">
+            <div style="margin-bottom:0.5rem;">
               <h4 style="margin:0; font-size:1rem; font-weight:700; color:var(--navy);">{{ prog.name }}</h4>
-              <Badge :type="prog.is_full ? 'denied' : (prog.percentage >= 80 ? 'pending' : 'approved')" style="font-size:0.75rem;">
-                {{ prog.is_full ? 'At Capacity' : (prog.percentage >= 80 ? 'Filling Fast' : 'Seats Open') }}
-              </Badge>
             </div>
             <small style="color:var(--muted); display:block; margin-bottom:0.75rem;">{{ prog.category }}</small>
           </div>

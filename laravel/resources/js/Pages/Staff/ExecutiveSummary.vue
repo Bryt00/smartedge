@@ -162,7 +162,6 @@ function printReport() {
               <th>Enrolled Students</th>
               <th>Intake Capacity</th>
               <th>Capacity Utilization</th>
-              <th>Admission Status</th>
             </tr>
           </thead>
           <tbody>
@@ -181,14 +180,9 @@ function printReport() {
                   <small style="font-weight:700;">{{ prog.percentage }}%</small>
                 </div>
               </td>
-              <td>
-                <Badge :type="prog.is_full ? 'denied' : (prog.percentage >= 80 ? 'pending' : 'approved')">
-                  {{ prog.is_full ? 'At Capacity' : (prog.percentage >= 80 ? 'Filling Fast' : 'Seats Open') }}
-                </Badge>
-              </td>
             </tr>
             <tr v-if="!props.programQuotas || props.programQuotas.length === 0">
-              <td colspan="6" class="empty" style="text-align:center; padding:2rem; color:var(--muted);">
+              <td colspan="5" class="empty" style="text-align:center; padding:2rem; color:var(--muted);">
                 No active program quota data available.
               </td>
             </tr>

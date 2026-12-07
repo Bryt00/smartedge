@@ -48,6 +48,7 @@ class HandleInertiaRequests extends Middleware
                     ?: $request->session()->get('contact_success'),
                 'error' => fn () => $request->session()->get('error'),
                 'reference' => fn () => $request->session()->get('application_reference'),
+                'provisioned_credentials' => fn () => $request->session()->get('provisioned_credentials'),
             ],
             'announcements' => fn () => $user
                 ? app(BroadcastService::class)->getActiveAnnouncementsForUser($user)

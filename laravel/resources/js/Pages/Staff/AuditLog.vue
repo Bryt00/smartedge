@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, Link, useForm } from '@inertiajs/vue3';
 import PortalLayout from '@/Layouts/PortalLayout.vue';
 import Icon from '@/Components/Icon.vue';
 import Badge from '@/Components/Badge.vue';
 import FlashAlert from '@/Components/FlashAlert.vue';
 import Pagination from '@/Components/Pagination.vue';
+import Modal from '@/Components/Modal.vue';
 
 interface AuditLogItem {
   id: number;
@@ -17,7 +18,7 @@ interface AuditLogItem {
   user_email?: string;
   ip_address?: string;
   created_at: string;
-  payload?: Record<string, any>;
+  payload?: Record<string, any> | string | null;
   details_json?: Record<string, any> | string | null;
 }
 
@@ -25,6 +26,13 @@ interface PaginationLink {
   url: string | null;
   label: string;
   active: boolean;
+}
+
+interface PayloadEntry {
+  key: string;
+  label: string;
+  valueText: string;
+  items?: string[];
 }
 
 const props = defineProps<{
@@ -89,7 +97,9 @@ function getBadgeType(action?: string): 'approved' | 'denied' | 'pending' | 'new
   return 'new';
 }
 
-const logItems = Array.isArray(props.logs) ? props.logs : (props.logs?.data || []);
+const logItems = computed<AuditLogItem[]>(() =>
+  Array.isArray(props.logs) ? props.logs : (props.logs?.data || [])
+);
 
 const paginationLinks = computed<PaginationLink[]>(() => {
   if (props.logs && !Array.isArray(props.logs) && props.logs.links) {
@@ -97,10 +107,156 @@ const paginationLinks = computed<PaginationLink[]>(() => {
   }
   return [];
 });
+
+const FIELD_LABELS: Record<string, string> = {
+  student_number: 'Student ID',
+  staff_id: 'Staff ID',
+  application_reference: 'Application Ref',
+  department_id: 'Department ID',
+  department_slug: 'Department',
+  chosen_program: 'Program',
+  cohort_id: 'Cohort ID',
+  updated_keys: 'Updated Settings',
+  count: 'Items Affected',
+  ip_address: 'IP Address',
+  user_agent: 'Device / Client',
+  role_slug: 'Role',
+  is_internal: 'Internal Note',
+  ai_model_used: 'AI Model',
+  ai_suggested_score: 'AI Suggested Score',
+  final_score: 'Final Score',
+  payment_reference: 'Payment Ref',
+  receipt_number: 'Receipt #',
+  amount: 'Amount',
+  currency: 'Currency',
+  method: 'Method',
+  reason: 'Reason',
+  email: 'Email',
+  status: 'Status',
+  stage: 'Stage',
+  priority: 'Priority',
+};
+
+function humanizeKey(rawKey: string): string {
+  if (FIELD_LABELS[rawKey]) return FIELD_LABELS[rawKey];
+  return rawKey
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+function parsePayloadObject(log: AuditLogItem): Record<string, any> | null {
+  const raw = log.payload ?? log.details_json;
+  if (!raw) return null;
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : { detail: raw };
+    } catch {
+      return raw.trim() !== '' ? { detail: raw.trim() } : null;
+    }
+  }
+  if (typeof raw === 'object' && Object.keys(raw).length > 0) {
+    return raw;
+  }
+  return null;
+}
+
+function formatScalarValue(val: unknown): string {
+  if (val === null || val === undefined || val === '') return 'None';
+  if (typeof val === 'boolean') return val ? 'Yes' : 'No';
+  if (typeof val === 'number') return val.toLocaleString();
+  if (typeof val === 'string') return val.replace(/_/g, ' ');
+  return String(val);
+}
+
+function getPayloadEntries(log: AuditLogItem): PayloadEntry[] {
+  const obj = parsePayloadObject(log);
+  if (!obj) return [];
+
+  const entries: PayloadEntry[] = [];
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === null || v === undefined || v === '') continue;
+
+    if (Array.isArray(v)) {
+      const cleaned = v.map((item) =>
+        typeof item === 'object' && item !== null ? JSON.stringify(item) : formatScalarValue(item)
+      );
+      entries.push({
+        key: k,
+        label: humanizeKey(k),
+        valueText: cleaned.length > 0 ? `${cleaned.length} item${cleaned.length === 1 ? '' : 's'}` : 'Empty',
+        items: cleaned,
+      });
+    } else if (typeof v === 'object') {
+      const nestedPairs = Object.entries(v as Record<string, unknown>)
+        .map(([nk, nv]) => `${humanizeKey(nk)}: ${formatScalarValue(nv)}`);
+      entries.push({
+        key: k,
+        label: humanizeKey(k),
+        valueText: nestedPairs.join(' · ') || 'Empty',
+        items: nestedPairs,
+      });
+    } else {
+      entries.push({
+        key: k,
+        label: humanizeKey(k),
+        valueText: formatScalarValue(v),
+      });
+    }
+  }
+
+  return entries;
+}
+
+function getChipPreview(log: AuditLogItem): { visible: PayloadEntry[]; hiddenCount: number } {
+  const all = getPayloadEntries(log);
+  const visible = all.slice(0, 3);
+  return {
+    visible,
+    hiddenCount: Math.max(0, all.length - visible.length),
+  };
+}
+
+function truncateText(text: string, max = 38): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+// Details Inspector Modal
+const inspectedLog = ref<AuditLogItem | null>(null);
+const inspectedEntries = computed(() => (inspectedLog.value ? getPayloadEntries(inspectedLog.value) : []));
+const copiedRaw = ref(false);
+
+function openDetailsModal(log: AuditLogItem) {
+  inspectedLog.value = log;
+  copiedRaw.value = false;
+}
+
+function closeDetailsModal() {
+  inspectedLog.value = null;
+}
+
+async function copyRawDetails() {
+  if (!inspectedLog.value) return;
+  const obj = parsePayloadObject(inspectedLog.value);
+  if (!obj) return;
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(obj, null, 2));
+    copiedRaw.value = true;
+    setTimeout(() => {
+      copiedRaw.value = false;
+    }, 2000);
+  } catch {
+    // Clipboard unavailable in insecure context
+  }
+}
 </script>
 
 <template>
-  <PortalLayout title="System Logs">
+  <PortalLayout
+    page-header-title="System Logs & Audit Trail"
+    page-header-subtitle="Immutable event stream across logins, admissions, payments, and governance"
+    active-sidebar="audit"
+  >
     <Head title="System Logs &amp; Security Audit Trail | SmartEdge Tech Academy" />
 
     <FlashAlert :flash="props.flash" />
@@ -200,19 +356,21 @@ const paginationLinks = computed<PaginationLink[]>(() => {
               <th>Entity</th>
               <th>Actor</th>
               <th>IP Address</th>
-              <th>Metadata Payload</th>
+              <th>Event Summary</th>
             </tr>
           </thead>
           <tbody>
             <tr v-for="log in logItems" :key="log.id">
-              <td><small style="color:var(--muted); font-family:monospace;">{{ log.created_at }}</small></td>
+              <td style="white-space:nowrap;">
+                <small style="color:var(--muted); font-family:monospace;">{{ log.created_at }}</small>
+              </td>
               <td>
-                <Badge :type="getBadgeType(log.action || log.action_name)" style="font-size:0.78rem;">
+                <Badge :type="getBadgeType(log.action || log.action_name)" style="font-size:0.78rem; text-transform:capitalize;">
                   {{ formatAction(log.action || log.action_name) }}
                 </Badge>
               </td>
               <td>
-                <strong>{{ log.entity_type }}</strong>
+                <strong style="text-transform:capitalize;">{{ (log.entity_type || 'system').replace(/_/g, ' ') }}</strong>
                 <div v-if="log.entity_id" style="color:var(--muted); font-size:0.8rem; font-family:monospace;">
                   {{ log.entity_id }}
                 </div>
@@ -225,10 +383,30 @@ const paginationLinks = computed<PaginationLink[]>(() => {
               </td>
               <td><small style="font-family:monospace; color:var(--muted);">{{ log.ip_address || 'Internal' }}</small></td>
               <td>
-                <code v-if="log.payload || log.details_json" style="font-size:0.75rem; background:#f1f5f9; padding:4px 8px; border-radius:6px; display:inline-block; max-width:320px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-                  {{ JSON.stringify(log.payload || log.details_json) }}
-                </code>
-                <span v-else style="color:var(--muted); font-size:0.8rem;">&mdash;</span>
+                <div v-if="getPayloadEntries(log).length > 0" class="payload-summary-cell">
+                  <div class="payload-chips">
+                    <span
+                      v-for="entry in getChipPreview(log).visible"
+                      :key="entry.key"
+                      class="payload-chip"
+                      :title="`${entry.label}: ${entry.items ? entry.items.join(', ') : entry.valueText}`"
+                    >
+                      <span class="chip-k">{{ entry.label }}:</span>
+                      <span class="chip-v">{{ truncateText(entry.valueText) }}</span>
+                    </span>
+                    <span v-if="getChipPreview(log).hiddenCount > 0" class="payload-more-pill">
+                      +{{ getChipPreview(log).hiddenCount }} more
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    class="inspect-payload-btn"
+                    @click="openDetailsModal(log)"
+                  >
+                    <Icon name="eye" size="12" /> Details
+                  </button>
+                </div>
+                <span v-else style="color:var(--muted); font-size:0.8rem;">No extra details</span>
               </td>
             </tr>
             <tr v-if="logItems.length === 0">
@@ -248,6 +426,231 @@ const paginationLinks = computed<PaginationLink[]>(() => {
         :total="!Array.isArray(props.logs) ? props.logs?.total : logItems.length"
       />
     </section>
+
+    <!-- UX-Friendly Event Payload Inspector Modal -->
+    <Modal
+      :show="Boolean(inspectedLog)"
+      :title="inspectedLog ? `Audit Event: ${formatAction(inspectedLog.action || inspectedLog.action_name)}` : 'Audit Event Details'"
+      max-width="680px"
+      @close="closeDetailsModal"
+    >
+      <div v-if="inspectedLog" style="display:flex; flex-direction:column; gap:1rem;">
+        <div class="event-meta-header">
+          <div>
+            <small class="meta-kicker">Actor</small>
+            <strong>{{ inspectedLog.user_name || 'System / Webhook' }}</strong>
+            <span v-if="inspectedLog.user_email" class="meta-sub">{{ inspectedLog.user_email }}</span>
+          </div>
+          <div>
+            <small class="meta-kicker">Target Entity</small>
+            <strong style="text-transform:capitalize;">{{ (inspectedLog.entity_type || 'system').replace(/_/g, ' ') }}</strong>
+            <span v-if="inspectedLog.entity_id" class="meta-sub" style="font-family:monospace;">{{ inspectedLog.entity_id }}</span>
+          </div>
+          <div>
+            <small class="meta-kicker">Timestamp &amp; Origin</small>
+            <strong>{{ inspectedLog.created_at }}</strong>
+            <span class="meta-sub" style="font-family:monospace;">IP: {{ inspectedLog.ip_address || 'Internal' }}</span>
+          </div>
+        </div>
+
+        <div>
+          <h4 style="margin:0 0 0.6rem; font-size:0.86rem; font-weight:800; color:var(--navy);">
+            Recorded Event Attributes
+          </h4>
+          <div class="attribute-grid">
+            <div v-for="entry in inspectedEntries" :key="entry.key" class="attribute-card">
+              <span class="attribute-label">{{ entry.label }}</span>
+              <div v-if="entry.items && entry.items.length > 0" class="attribute-tags">
+                <span v-for="(item, idx) in entry.items" :key="idx" class="attribute-tag">
+                  {{ item }}
+                </span>
+              </div>
+              <strong v-else class="attribute-value">{{ entry.valueText }}</strong>
+            </div>
+          </div>
+        </div>
+
+        <details class="raw-json-disclosure">
+          <summary>Technical Reference (Raw JSON)</summary>
+          <div style="display:flex; justify-content:flex-end; margin:0.5rem 0 0.35rem;">
+            <button type="button" class="btn btn-secondary btn-sm" @click="copyRawDetails">
+              {{ copiedRaw ? 'Copied!' : 'Copy JSON' }}
+            </button>
+          </div>
+          <pre class="raw-json-pre">{{ JSON.stringify(parsePayloadObject(inspectedLog), null, 2) }}</pre>
+        </details>
+      </div>
+    </Modal>
   </PortalLayout>
 </template>
 
+<style scoped>
+.payload-summary-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.payload-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.payload-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+.chip-k {
+  font-weight: 700;
+  color: #475569;
+}
+
+.chip-v {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.payload-more-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #0369a1;
+  background: #e0f2fe;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.inspect-payload-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: var(--navy);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.inspect-payload-btn:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+.event-meta-header {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 0.75rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+}
+
+.event-meta-header strong {
+  display: block;
+  color: var(--navy);
+  font-size: 0.86rem;
+}
+
+.meta-kicker {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+
+.meta-sub {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.attribute-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.65rem;
+}
+
+.attribute-card {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.65rem 0.85rem;
+}
+
+.attribute-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+
+.attribute-value {
+  display: block;
+  font-size: 0.84rem;
+  color: var(--navy);
+  word-break: break-word;
+}
+
+.attribute-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.attribute-tag {
+  font-size: 0.74rem;
+  font-weight: 600;
+  background: #f1f5f9;
+  color: #1e293b;
+  padding: 2px 7px;
+  border-radius: 6px;
+}
+
+.raw-json-disclosure {
+  border-top: 1px solid #e2e8f0;
+  padding-top: 0.65rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.raw-json-disclosure summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.raw-json-pre {
+  margin: 0;
+  padding: 0.75rem;
+  background: #0f172a;
+  color: #e2e8f0;
+  border-radius: 8px;
+  font-size: 0.74rem;
+  overflow-x: auto;
+  max-height: 200px;
+}
+</style>

@@ -28,7 +28,9 @@ use Carbon\Carbon;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -461,8 +463,25 @@ class StaffWorkspaceController extends Controller
         $totalAuditLogs = AuditLog::count();
         $recentAuditLogs = AuditLog::with('user')->orderByDesc('id')->limit(8)->get();
 
+        $usersList = User::query()
+            ->with('roles')
+            ->orderBy('full_name')
+            ->get()
+            ->map(static fn (User $u): array => [
+                'id' => $u->id,
+                'full_name' => $u->full_name,
+                'email' => $u->email,
+                'role' => $u->primaryRoleSlug(),
+                'status' => $u->status,
+                'mfa_enabled' => (bool) $u->mfa_enabled,
+                'force_password_change' => (bool) $u->force_password_change,
+                'created_at' => $u->created_at?->format('Y-m-d') ?? '',
+            ])
+            ->all();
+
         $props = [
             'user' => $user,
+            'users' => $usersList,
             'generatedAt' => now()->format('Y-m-d H:i:s T'),
             'admissions' => $admissionsBreakdown,
             'programs' => $programs,
@@ -515,6 +534,7 @@ class StaffWorkspaceController extends Controller
         $validated = $request->validate([
             'first_name' => ['required', 'string', 'max:80'],
             'last_name' => ['required', 'string', 'max:80'],
+            'custom_email' => ['nullable', 'email', 'max:180', 'unique:users,email'],
             'personal_email' => ['nullable', 'email', 'max:180'],
             'position' => ['required', 'string', 'max:120'],
             'role_slug' => ['required', 'string', 'in:instructor,admissions_leadership,finance,department_lead,department_officer,academy_director,super_admin'],
@@ -525,15 +545,94 @@ class StaffWorkspaceController extends Controller
         try {
             $result = $action->execute($validated, $actor);
 
-            return back()->with(
-                'success',
-                "Staff account provisioned for {$result['staff']->full_name} ({$result['staff_id']})! Official Email: {$result['institutional_email']} · Temporary Password: {$result['temporary_password']}"
-            );
+            return back()
+                ->with(
+                    'success',
+                    "Account provisioned for {$result['staff']->full_name} ({$result['staff_id']}). Temporary one-time password generated."
+                )
+                ->with('provisioned_credentials', [
+                    'full_name' => $result['staff']->full_name,
+                    'staff_id' => $result['staff_id'],
+                    'email' => $result['institutional_email'],
+                    'personal_email' => $validated['personal_email'] ?? null,
+                    'temporary_password' => $result['temporary_password'],
+                    'role' => $validated['role_slug'],
+                    'is_reset' => false,
+                ]);
         } catch (Throwable $e) {
             report($e);
 
             return back()->with('error', 'Failed to provision staff account: ' . $e->getMessage());
         }
+    }
+
+    /**
+     * Issue a fresh one-time temporary password for any user account and require reset on next login.
+     */
+    public function issueTemporaryPassword(Request $request, User $user): Response
+    {
+        /** @var User $actor */
+        $actor = $request->user();
+
+        if (! $actor->hasAnyRole(['super_admin', 'academy_director'])) {
+            abort(Response::HTTP_FORBIDDEN, 'Only Super Administrators and Academy Directors may issue temporary passwords.');
+        }
+
+        if ((int) $actor->id === (int) $user->id) {
+            return back()->with('error', 'Use Account Security (/change-password) to update your own password.');
+        }
+
+        $tempPassword = 'SE@' . Str::random(5) . '!' . random_int(10, 99);
+
+        $user->update([
+            'password_hash' => Hash::make($tempPassword),
+            'force_password_change' => true,
+        ]);
+
+        $deliveryTarget = $user->personal_email ?: $user->email;
+        if ($deliveryTarget && filter_var($deliveryTarget, FILTER_VALIDATE_EMAIL)) {
+            try {
+                $loginUrl = url('/login');
+                Mail::raw(
+                    "Hello {$user->full_name},\n\n"
+                    . "An administrator has issued a one-time temporary password for your SmartEdge Tech Academy account.\n\n"
+                    . "Login Email: {$user->email}\n"
+                    . "Temporary Password: {$tempPassword}\n"
+                    . "Portal URL: {$loginUrl}\n\n"
+                    . "You will be required to choose a new permanent password immediately on sign-in.",
+                    static function ($message) use ($deliveryTarget): void {
+                        $message->to($deliveryTarget)->subject('SmartEdge Tech Academy — One-Time Temporary Password');
+                    }
+                );
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+
+        AuditLog::record(
+            'temporary_password_issued',
+            'user',
+            (string) $user->id,
+            [
+                'target_email' => $user->email,
+                'target_name' => $user->full_name,
+                'force_password_change' => true,
+            ],
+            (int) $actor->id,
+            $request
+        );
+
+        return back()
+            ->with('success', "Issued a new one-time temporary password for {$user->full_name} ({$user->email}).")
+            ->with('provisioned_credentials', [
+                'full_name' => $user->full_name,
+                'staff_id' => $user->studentProfile?->student_number ?? null,
+                'email' => $user->email,
+                'personal_email' => $user->personal_email,
+                'temporary_password' => $tempPassword,
+                'role' => $user->primaryRoleSlug(),
+                'is_reset' => true,
+            ]);
     }
 
     /**

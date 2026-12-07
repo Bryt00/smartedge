@@ -3,7 +3,6 @@ import { ref, computed, watch } from 'vue';
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import PortalLayout from '@/Layouts/PortalLayout.vue';
 import Icon from '@/Components/Icon.vue';
-import Badge from '@/Components/Badge.vue';
 import StatGrid from '@/Components/StatGrid.vue';
 import Modal from '@/Components/Modal.vue';
 import FlashAlert from '@/Components/FlashAlert.vue';
@@ -584,7 +583,6 @@ function promoteWaitlisted(app: WaitlistedApp) {
               <th>Active Students</th>
               <th>Intake Quota</th>
               <th>Capacity Utilization</th>
-              <th>Status</th>
               <th>Adjust Intake Limit</th>
             </tr>
           </thead>
@@ -607,11 +605,6 @@ function promoteWaitlisted(app: WaitlistedApp) {
                   </div>
                   <small style="font-weight:700;">{{ p.capacity_percentage }}%</small>
                 </div>
-              </td>
-              <td>
-                <Badge :type="p.is_at_capacity ? 'denied' : (p.capacity_percentage >= 80 ? 'pending' : 'approved')">
-                  {{ p.is_at_capacity ? 'At Capacity' : (p.capacity_percentage >= 80 ? 'Filling Fast' : 'Seats Open') }}
-                </Badge>
               </td>
               <td>
                 <button

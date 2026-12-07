@@ -192,9 +192,10 @@ Route::middleware(['auth', 'portal.auth'])->group(function (): void {
         Route::get('/super-admin', [PortalDashboardController::class, 'superAdmin'])->name('portal.super-admin');
         Route::redirect('/super-admin.php', '/super-admin', 301);
 
-        // Staff Account Provisioning ({firstname}.{lastname}@{domain})
+        // Staff Account Provisioning ({firstname}.{lastname}@{domain}) & One-Time Passwords
         Route::post('/workspace/staff', [StaffWorkspaceController::class, 'storeStaff'])->name('workspace.staff.store');
         Route::post('/workspace/staff/preview-email', [StaffWorkspaceController::class, 'previewStaffEmail'])->name('workspace.staff.preview-email');
+        Route::post('/workspace/users/{user}/reset-temp-password', [StaffWorkspaceController::class, 'issueTemporaryPassword'])->name('workspace.users.reset-temp-password');
 
         // Institutional Settings & Policies
         Route::get('/workspace/settings', [SettingController::class, 'index'])->name('workspace.settings');
@@ -354,6 +355,7 @@ Route::middleware(['auth', 'portal.auth'])->group(function (): void {
     });
 
     // Operational Actions & Exports
+    Route::post('/cases', [WorkflowCaseController::class, 'store'])->name('cases.store');
     Route::post('/api/case-action', [WorkflowCaseController::class, 'handleAction'])->name('api.case-action');
     Route::post('/api/case-action.php', [WorkflowCaseController::class, 'handleAction']);
     Route::post('/api/cases/{caseId}/advance', [WorkflowCaseController::class, 'advanceDirect'])->name('api.cases.advance');

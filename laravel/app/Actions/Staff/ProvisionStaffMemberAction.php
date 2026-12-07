@@ -43,8 +43,10 @@ class ProvisionStaffMemberAction
             $departmentSlug = ! empty($data['department_slug']) ? trim((string) $data['department_slug']) : null;
             $specialization = ! empty($data['specialization']) ? trim((string) $data['specialization']) : null;
 
-            // Strictly auto-generate {firstname}.{lastname}@{staff_domain}
-            $institutionalEmail = $this->emailService->generateStaffEmail($firstName, $lastName);
+            $customEmail = ! empty($data['custom_email']) ? strtolower(trim((string) $data['custom_email'])) : null;
+
+            // Use explicit custom email if supplied, otherwise auto-generate {firstname}.{lastname}@{staff_domain}
+            $institutionalEmail = $customEmail ?: $this->emailService->generateStaffEmail($firstName, $lastName);
             $staffId = $this->generateNextStaffId();
             $tempPassword = 'SE@' . Str::random(5) . '!' . random_int(10, 99);
 
